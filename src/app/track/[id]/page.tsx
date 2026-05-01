@@ -3,11 +3,11 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { motion } from 'framer-motion';
-import { CheckCircle2, Clock, ChefHat, Utensils, Loader2, ArrowLeft } from 'lucide-react';
+import { CheckCircle2, Clock, ChefHat, Utensils, Loader2, ArrowLeft, LucideIcon } from 'lucide-react';
 import { supabase, Order, OrderStatus } from '@/lib/supabase';
 import Link from 'next/link';
 
-const STATUS_STEPS: { status: OrderStatus; label: string; icon: any; description: string }[] = [
+const STATUS_STEPS: { status: OrderStatus; label: string; icon: LucideIcon; description: string }[] = [
   { 
     status: 'pending', 
     label: 'Received', 

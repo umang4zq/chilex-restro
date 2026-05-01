@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Loader2, Search, ArrowLeft, Eye, EyeOff, Sparkles } from 'lucide-react';
+import { Loader2, Search, ArrowLeft, Eye, EyeOff } from 'lucide-react';
 import { supabase, MenuItem, MenuCategory } from '@/lib/supabase';
 import Image from 'next/image';
 import Link from 'next/link';

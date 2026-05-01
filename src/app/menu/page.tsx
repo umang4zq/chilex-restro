@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Plus, Minus, X, ArrowRight, Loader2, ChevronLeft } from 'lucide-react';
@@ -9,7 +9,7 @@ import { useCart } from '@/components/CartProvider';
 import Image from 'next/image';
 import Script from 'next/script';
 
-export default function MenuPage() {
+function MenuContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const tableNumber = searchParams.get('table');
@@ -73,7 +73,7 @@ export default function MenuPage() {
       const { data: tableData } = await supabase.from('tables').select('id').eq('table_number', tableNumber).single();
       
       if (tableData) {
-        const { data: order, error } = await supabase.from('orders').insert({
+        const { data: order } = await supabase.from('orders').insert({
           table_id: tableData.id,
           total_amount: totalPrice,
           status: 'pending'
@@ -325,5 +325,17 @@ export default function MenuPage() {
         )}
       </AnimatePresence>
     </div>
+  );
+}
+
+export default function MenuPage() {
+  return (
+    <Suspense fallback={
+      <div className="min-h-screen flex items-center justify-center bg-[#0D0D0D]">
+        <Loader2 className="w-10 h-10 text-accent-primary animate-spin" />
+      </div>
+    }>
+      <MenuContent />
+    </Suspense>
   );
 }

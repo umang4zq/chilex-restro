@@ -1,6 +1,6 @@
 'use client';
 
-import { motion } from 'framer-motion';
+import { motion, Variants } from 'framer-motion';
 import { Play, ChevronRight } from 'lucide-react';
 
 export default function Home() {
@@ -15,9 +15,9 @@ export default function Home() {
     },
   };
 
-  const item = {
+  const item: Variants = {
     hidden: { opacity: 0, y: 20 },
-    show: { opacity: 1, y: 0, transition: { duration: 0.8, ease: [0.43, 0.13, 0.23, 0.96] } },
+    show: { opacity: 1, y: 0, transition: { duration: 0.8 } },
   };
 
   return (
@@ -36,7 +36,7 @@ export default function Home() {
         </motion.div>
 
         <motion.p variants={item} className="text-xl md:text-2xl font-cormorant text-foreground/80 max-w-2xl mx-auto italic">
-          "Where every flavor tells a story of elegance and precision, crafted for the most discerning palates."
+          &quot;Where every flavor tells a story of elegance and precision, crafted for the most discerning palates.&quot;
         </motion.p>
 
         <motion.div variants={item} className="flex flex-col sm:flex-row gap-6 justify-center items-center pt-8">

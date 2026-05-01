@@ -10,7 +10,6 @@ import {
   Image as ImageIcon,
   Save,
   X,
-  PlusCircle,
   FolderOpen
 } from 'lucide-react';
 import { supabase, MenuItem, MenuCategory } from '@/lib/supabase';
@@ -24,8 +23,8 @@ export default function CollectionManager() {
   
   // Form State
   const [isFormOpen, setIsFormOpen] = useState(false);
-  const [editingItem, setEditingItem] = useState<any>(null);
-  const [formData, setFormData] = useState<any>({});
+  const [editingItem, setEditingItem] = useState<{ type: 'item' | 'category'; id: string | null } | null>(null);
+  const [formData, setFormData] = useState<Partial<MenuItem & MenuCategory>>({});
 
   useEffect(() => {
     fetchData();
@@ -40,7 +39,7 @@ export default function CollectionManager() {
     setLoading(false);
   }
 
-  const handleEdit = (type: 'item' | 'category', data: any) => {
+  const handleEdit = (type: 'item' | 'category', data: MenuItem | MenuCategory) => {
     setEditingItem({ type, id: data.id });
     setFormData(data);
     setIsFormOpen(true);
@@ -54,6 +53,8 @@ export default function CollectionManager() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!editingItem) return;
+    
     const table = editingItem.type === 'item' ? 'menu_items' : 'menu_categories';
     
     if (editingItem.id) {
@@ -177,44 +178,46 @@ export default function CollectionManager() {
               </div>
 
               <form onSubmit={handleSubmit} className="space-y-8">
-                <div className="grid grid-cols-2 gap-8">
-                  <div className="space-y-2">
-                    <label className="text-[10px] uppercase tracking-widest text-foreground/40 font-bold ml-1">Title / Name</label>
-                    <input 
-                      type="text" 
-                      value={formData.name || ''} 
-                      onChange={(e) => setFormData({...formData, name: e.target.value})}
-                      className="w-full bg-secondary/50 border border-accent-primary/10 rounded-sm py-4 px-6 text-sm focus:outline-none focus:border-accent-primary/40 font-sans italic"
-                      required
-                    />
+                {editingItem && (
+                  <div className="grid grid-cols-2 gap-8">
+                    <div className="space-y-2">
+                      <label className="text-[10px] uppercase tracking-widest text-foreground/40 font-bold ml-1">Title / Name</label>
+                      <input 
+                        type="text" 
+                        value={formData.name || ''} 
+                        onChange={(e) => setFormData({...formData, name: e.target.value})}
+                        className="w-full bg-secondary/50 border border-accent-primary/10 rounded-sm py-4 px-6 text-sm focus:outline-none focus:border-accent-primary/40 font-sans italic"
+                        required
+                      />
+                    </div>
+                    
+                    {editingItem.type === 'item' ? (
+                      <div className="space-y-2">
+                        <label className="text-[10px] uppercase tracking-widest text-foreground/40 font-bold ml-1">Price ($)</label>
+                        <input 
+                          type="number" step="0.01"
+                          value={formData.price || 0} 
+                          onChange={(e) => setFormData({...formData, price: parseFloat(e.target.value)})}
+                          className="w-full bg-secondary/50 border border-accent-primary/10 rounded-sm py-4 px-6 text-sm focus:outline-none focus:border-accent-primary/40 font-sans font-bold"
+                          required
+                        />
+                      </div>
+                    ) : (
+                      <div className="space-y-2">
+                        <label className="text-[10px] uppercase tracking-widest text-foreground/40 font-bold ml-1">Sort Order</label>
+                        <input 
+                          type="number" 
+                          value={formData.sort_order || 0} 
+                          onChange={(e) => setFormData({...formData, sort_order: parseInt(e.target.value)})}
+                          className="w-full bg-secondary/50 border border-accent-primary/10 rounded-sm py-4 px-6 text-sm focus:outline-none focus:border-accent-primary/40 font-sans"
+                          required
+                        />
+                      </div>
+                    )}
                   </div>
-                  
-                  {editingItem.type === 'item' ? (
-                    <div className="space-y-2">
-                      <label className="text-[10px] uppercase tracking-widest text-foreground/40 font-bold ml-1">Price ($)</label>
-                      <input 
-                        type="number" step="0.01"
-                        value={formData.price || 0} 
-                        onChange={(e) => setFormData({...formData, price: parseFloat(e.target.value)})}
-                        className="w-full bg-secondary/50 border border-accent-primary/10 rounded-sm py-4 px-6 text-sm focus:outline-none focus:border-accent-primary/40 font-sans font-bold"
-                        required
-                      />
-                    </div>
-                  ) : (
-                    <div className="space-y-2">
-                      <label className="text-[10px] uppercase tracking-widest text-foreground/40 font-bold ml-1">Sort Order</label>
-                      <input 
-                        type="number" 
-                        value={formData.sort_order || 0} 
-                        onChange={(e) => setFormData({...formData, sort_order: parseInt(e.target.value)})}
-                        className="w-full bg-secondary/50 border border-accent-primary/10 rounded-sm py-4 px-6 text-sm focus:outline-none focus:border-accent-primary/40 font-sans"
-                        required
-                      />
-                    </div>
-                  )}
-                </div>
+                )}
 
-                {editingItem.type === 'item' && (
+                {editingItem?.type === 'item' && (
                   <>
                     <div className="space-y-2">
                       <label className="text-[10px] uppercase tracking-widest text-foreground/40 font-bold ml-1">Description</label>

@@ -8,6 +8,7 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey);
 export type Table = {
   id: string;
   table_number: number;
+  qr_code?: string;
   status: 'available' | 'occupied' | 'reserved';
 };
 

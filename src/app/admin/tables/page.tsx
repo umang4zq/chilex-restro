@@ -4,15 +4,14 @@ import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   Plus, 
-  Trash2, 
   Loader2, 
-  QrCode,
   ExternalLink,
   Table as TableIcon,
   X,
   Smartphone
 } from 'lucide-react';
 import { supabase, Table } from '@/lib/supabase';
+import Image from 'next/image';
 
 export default function TableOrchestration() {
   const [tables, setTables] = useState<Table[]>([]);
@@ -104,9 +103,14 @@ export default function TableOrchestration() {
                 <h3 className="text-4xl font-playfair italic">Table {table.table_number}</h3>
                 
                 <div className="relative mx-auto w-32 h-32 p-2 bg-white rounded-sm border border-accent-primary/10 group-hover:border-accent-primary/40 transition-colors">
-                  <img src={getQRCodeImage(table.qr_code || '')} alt="QR Code" className="w-full h-full grayscale group-hover:grayscale-0 transition-all duration-700" />
-                  <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                    <a href={table.qr_code} target="_blank" rel="noreferrer" className="p-2 bg-accent-primary text-black rounded-full shadow-xl">
+                  <Image 
+                    src={getQRCodeImage(table.qr_code || '')} 
+                    alt="QR Code" 
+                    fill 
+                    className="object-contain p-2 grayscale group-hover:grayscale-0 transition-all duration-700" 
+                  />
+                  <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center z-10">
+                    <a href={table.qr_code || ''} target="_blank" rel="noreferrer" className="p-2 bg-accent-primary text-black rounded-full shadow-xl">
                       <ExternalLink size={16} />
                     </a>
                   </div>

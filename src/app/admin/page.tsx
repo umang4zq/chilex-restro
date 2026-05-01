@@ -54,8 +54,13 @@ export default function AdminDashboard() {
         `);
 
       const itemCounts: Record<string, number> = {};
-      popularData?.forEach((oi: any) => {
-        const name = oi.menu_items?.name;
+      interface PopularDataItem {
+        quantity: number;
+        menu_items: { name: string } | { name: string }[] | null;
+      }
+      (popularData as unknown as PopularDataItem[])?.forEach((oi) => {
+        const menuItem = Array.isArray(oi.menu_items) ? oi.menu_items[0] : oi.menu_items;
+        const name = menuItem?.name;
         if (name) {
           itemCounts[name] = (itemCounts[name] || 0) + oi.quantity;
         }
@@ -180,7 +185,7 @@ export default function AdminDashboard() {
           <div className="space-y-2 relative z-10">
             <h3 className="text-3xl font-playfair">Signature Excellence</h3>
             <p className="text-sm font-cormorant text-foreground/60 italic leading-relaxed max-w-xs mx-auto">
-              "To run a Michelin-star establishment is to master the art of data as precisely as the art of the sauce."
+              &quot;To run a Michelin-star establishment is to master the art of data as precisely as the art of the sauce.&quot;
             </p>
           </div>
           <div className="flex justify-center gap-12 relative z-10 pt-4">

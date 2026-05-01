@@ -18,7 +18,7 @@ type ExtendedOrder = {
   status: OrderStatus;
   total_amount: number;
   created_at: string;
-  tables: { table_number: number } | null;
+  tables: { table_number: number } | { table_number: number }[] | null;
 };
 
 export default function OrderArchives() {
@@ -55,13 +55,16 @@ export default function OrderArchives() {
 
   const exportToCSV = () => {
     const headers = ['Order ID', 'Table', 'Status', 'Amount', 'Date'];
-    const rows = orders.map(o => [
-      o.id,
-      o.tables?.table_number || 'N/A',
-      o.status,
-      o.total_amount,
-      new Date(o.created_at).toLocaleString()
-    ]);
+    const rows = orders.map(o => {
+      const tableNum = Array.isArray(o.tables) ? o.tables[0]?.table_number : o.tables?.table_number;
+      return [
+        o.id,
+        tableNum || 'N/A',
+        o.status,
+        o.total_amount,
+        new Date(o.created_at).toLocaleString()
+      ];
+    });
 
     const csvContent = "data:text/csv;charset=utf-8," 
       + headers.join(",") + "\n"
@@ -75,10 +78,13 @@ export default function OrderArchives() {
     link.click();
   };
 
-  const filteredOrders = orders.filter(o => 
-    o.id.toLowerCase().includes(search.toLowerCase()) || 
-    o.tables?.table_number.toString().includes(search)
-  );
+  const filteredOrders = orders.filter(o => {
+    const tableNum = Array.isArray(o.tables) ? o.tables[0]?.table_number : o.tables?.table_number;
+    return (
+      o.id.toLowerCase().includes(search.toLowerCase()) || 
+      tableNum?.toString().includes(search)
+    );
+  });
 
   return (
     <div className="space-y-12">
@@ -173,7 +179,9 @@ export default function OrderArchives() {
                         <span className="font-sans text-xs font-bold tracking-tight">#{order.id.slice(0, 8)}</span>
                       </div>
                     </td>
-                    <td className="px-8 py-6 font-playfair italic">Table {order.tables?.table_number}</td>
+                    <td className="px-8 py-6 font-playfair italic">
+                      Table {Array.isArray(order.tables) ? order.tables[0]?.table_number : order.tables?.table_number}
+                    </td>
                     <td className="px-8 py-6">
                       <span className={`text-[9px] uppercase tracking-widest font-bold px-3 py-1 rounded-full border ${
                         order.status === 'paid' ? 'border-accent-primary text-accent-primary bg-accent-primary/5' : 'border-foreground/10 text-foreground/40'
