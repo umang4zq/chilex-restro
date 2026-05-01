@@ -3,25 +3,38 @@
 @tailwind utilities;
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #FAF7F2;
+  --foreground: #1A1410;
+  --secondary: #FFF8EE;
+  --card: #FFFFFF;
+  --font-playfair: 'Playfair Display', serif;
+  --font-cormorant: 'Cormorant Garamond', serif;
+  --font-dm-sans: 'DM Sans', sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+.dark {
+  --background: #0D0D0D;
+  --foreground: #FAF7F2;
+  --secondary: #1A1410;
+  --card: #2A1F0E;
+}
+
+@layer base {
+  body {
+    @apply bg-background text-foreground font-sans;
+  }
+  
+  h1, h2, h3, h4, h5, h6 {
+    @apply font-playfair;
   }
 }
 
-body {
-  color: var(--foreground);
-  background: var(--background);
-  font-family: Arial, Helvetica, sans-serif;
-}
-
-@layer utilities {
-  .text-balance {
-    text-wrap: balance;
+@layer components {
+  .luxury-card {
+    @apply bg-card border border-accent-primary/10 shadow-sm transition-all duration-500 hover:shadow-accent-primary/5 hover:border-accent-primary/30;
+  }
+  
+  .btn-primary {
+    @apply bg-accent-primary text-background px-6 py-2 rounded-sm transition-all duration-300 hover:bg-accent-primary/90 active:scale-95;
   }
 }
