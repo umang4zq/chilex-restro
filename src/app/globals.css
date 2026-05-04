@@ -38,3 +38,35 @@
     @apply bg-accent-primary text-background px-6 py-2 rounded-sm transition-all duration-300 hover:bg-accent-primary/90 active:scale-95;
   }
 }
+
+@layer utilities {
+  .skeleton {
+    @apply bg-accent-primary/10 animate-pulse relative overflow-hidden rounded-sm;
+  }
+  
+  .skeleton::after {
+    content: "";
+    @apply absolute inset-0 -translate-x-full;
+    background: linear-gradient(
+      90deg,
+      transparent,
+      rgba(212, 160, 23, 0.05),
+      transparent
+    );
+    animation: shimmer 2s infinite;
+  }
+
+  @keyframes shimmer {
+    100% {
+      transform: translateX(100%);
+    }
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+}

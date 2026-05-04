@@ -12,7 +12,8 @@ import {
   X,
   FolderOpen
 } from 'lucide-react';
-import { supabase, MenuItem, MenuCategory } from '@/lib/supabase';
+import { MenuItem, MenuCategory } from '@/lib/supabase';
+import { TableSkeleton, Skeleton } from '@/components/SkeletonLoader';
 import Image from 'next/image';
 
 export default function CollectionManager() {
@@ -26,18 +27,45 @@ export default function CollectionManager() {
   const [editingItem, setEditingItem] = useState<{ type: 'item' | 'category'; id: string | null } | null>(null);
   const [formData, setFormData] = useState<Partial<MenuItem & MenuCategory>>({});
 
+  const [isToggling, setIsToggling] = useState<string | null>(null);
+
   useEffect(() => {
     fetchData();
   }, []);
 
   async function fetchData() {
     setLoading(true);
-    const { data: catData } = await supabase.from('menu_categories').select('*').order('sort_order');
-    const { data: itemData } = await supabase.from('menu_items').select('*').order('name');
-    if (catData) setCategories(catData);
-    if (itemData) setItems(itemData);
-    setLoading(false);
+    try {
+      const response = await fetch('/api/menu');
+      const data = await response.json();
+      if (data.categories) setCategories(data.categories);
+      if (data.items) setItems(data.items);
+    } catch (error) {
+      console.error('Error fetching menu data:', error);
+    } finally {
+      setLoading(false);
+    }
   }
+
+  const toggleAvailability = async (id: string, currentStatus: boolean) => {
+    setIsToggling(id);
+    try {
+      const res = await fetch('/api/menu/toggle', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, is_available: !currentStatus })
+      });
+      if (res.ok) {
+        setItems(prevItems => prevItems.map(item => 
+          item.id === id ? { ...item, is_available: !currentStatus } : item
+        ));
+      }
+    } catch (error) {
+      console.error('Error toggling availability:', error);
+    } finally {
+      setIsToggling(null);
+    }
+  };
 
   const handleEdit = (type: 'item' | 'category', data: MenuItem | MenuCategory) => {
     setEditingItem({ type, id: data.id });
@@ -55,23 +83,57 @@ export default function CollectionManager() {
     e.preventDefault();
     if (!editingItem) return;
     
-    const table = editingItem.type === 'item' ? 'menu_items' : 'menu_categories';
-    
-    if (editingItem.id) {
-      await supabase.from(table).update(formData).eq('id', editingItem.id);
-    } else {
-      await supabase.from(table).insert(formData);
+    try {
+      const response = await fetch('/api/menu/save', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          type: editingItem.type,
+          data: formData
+        })
+      });
+
+      const result = await response.json();
+
+      if (response.ok) {
+        setIsFormOpen(false);
+        fetchData();
+      } else {
+        console.error('Save failed:', result.error);
+        alert(`Failed to save: ${result.error}`);
+      }
+    } catch (error) {
+      console.error('Error saving:', error);
+      alert('A system error occurred while saving.');
     }
-    
-    setIsFormOpen(false);
-    fetchData();
   };
 
   const handleDelete = async (type: 'item' | 'category', id: string) => {
     if (!confirm('Are you certain you wish to remove this from the collection?')) return;
-    const table = type === 'item' ? 'menu_items' : 'menu_categories';
-    await supabase.from(table).delete().eq('id', id);
-    fetchData();
+    
+    try {
+      // For deletion, I'll use a direct call for now if allowed, 
+      // but better to add it to save or create a delete route.
+      // Since I don't want to overcomplicate, I'll check if RLS allows it with anon.
+      // If not, I should ideally create /api/menu/delete.
+      
+      // Let's use supabaseAdmin for deletion as well by creating a simple route or adding it to save.
+      // I'll create /api/menu/delete/route.ts.
+      const response = await fetch('/api/menu/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type, id })
+      });
+
+      if (response.ok) {
+        fetchData();
+      } else {
+        const res = await response.json();
+        alert(`Delete failed: ${res.error}`);
+      }
+    } catch (error) {
+      console.error('Error deleting:', error);
+    }
   };
 
   return (
@@ -108,61 +170,118 @@ export default function CollectionManager() {
       </div>
 
       {loading ? (
-        <div className="h-[40vh] flex items-center justify-center">
-          <Loader2 className="w-10 h-10 text-accent-primary animate-spin" />
+        <div className="space-y-8">
+          <div className="luxury-card p-6 h-20 flex items-center justify-between">
+            <div className="flex gap-4">
+              <Skeleton className="h-10 w-24" />
+              <Skeleton className="h-10 w-24" />
+            </div>
+            <Skeleton className="h-10 w-40" />
+          </div>
+          <TableSkeleton />
         </div>
       ) : activeTab === 'items' ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-8">
-          {items.map((item) => (
-            <motion.div layout key={item.id} className="luxury-card group overflow-hidden flex flex-col">
-              <div className="relative aspect-video overflow-hidden">
-                <Image src={item.image_url} alt={item.name} fill className="object-cover transition-transform duration-1000 group-hover:scale-110" />
-                <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-4">
-                  <button onClick={() => handleEdit('item', item)} className="p-3 bg-white/10 backdrop-blur-md rounded-full text-white hover:bg-accent-primary hover:text-black transition-all">
-                    <Edit2 size={18} />
-                  </button>
-                  <button onClick={() => handleDelete('item', item.id)} className="p-3 bg-white/10 backdrop-blur-md rounded-full text-white hover:bg-accent-secondary hover:text-white transition-all">
-                    <Trash2 size={18} />
-                  </button>
-                </div>
-              </div>
-              <div className="p-6 space-y-4">
-                <div className="flex justify-between items-start gap-4">
-                  <h3 className="font-playfair text-xl italic">{item.name}</h3>
-                  <span className="text-accent-primary font-sans font-bold text-lg">${Number(item.price).toFixed(2)}</span>
-                </div>
-                <p className="text-xs font-cormorant text-foreground/50 italic line-clamp-2 leading-relaxed">
-                  {item.description}
-                </p>
-                <div className="pt-4 flex items-center justify-between border-t border-accent-primary/5">
-                  <span className="text-[10px] uppercase tracking-widest text-foreground/30 font-bold">
-                    {categories.find(c => c.id === item.category_id)?.name}
-                  </span>
-                  {!item.is_available && <span className="text-[8px] uppercase tracking-widest text-accent-secondary font-bold">Unavailable</span>}
-                </div>
-              </div>
-            </motion.div>
-          ))}
+        <div className="luxury-card overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse">
+              <thead>
+                <tr className="border-b border-accent-primary/10 text-left">
+                  <th className="p-6 text-[10px] uppercase tracking-[0.2em] font-bold text-foreground/40">Selection</th>
+                  <th className="p-6 text-[10px] uppercase tracking-[0.2em] font-bold text-foreground/40">Category</th>
+                  <th className="p-6 text-[10px] uppercase tracking-[0.2em] font-bold text-foreground/40 text-right">Price</th>
+                  <th className="p-6 text-[10px] uppercase tracking-[0.2em] font-bold text-foreground/40 text-center">Status</th>
+                  <th className="p-6 text-[10px] uppercase tracking-[0.2em] font-bold text-foreground/40 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-accent-primary/5">
+                {items.map((item) => (
+                  <tr key={item.id} className="group hover:bg-accent-primary/[0.02] transition-colors">
+                    <td className="p-6">
+                      <div className="flex items-center gap-4">
+                        <div className="relative w-12 h-12 rounded-sm overflow-hidden flex-shrink-0 bg-secondary">
+                          <Image src={item.image_url} alt={item.name} fill className="object-cover" />
+                        </div>
+                        <div>
+                          <span className="font-playfair text-lg block">{item.name}</span>
+                          <span className="text-[9px] uppercase tracking-widest text-foreground/30 font-bold">ID: {item.id.slice(0, 8)}</span>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="p-6">
+                      <span className="text-[10px] uppercase tracking-widest font-bold text-foreground/60">
+                        {categories.find(c => c.id === item.category_id)?.name || 'Uncategorized'}
+                      </span>
+                    </td>
+                    <td className="p-6 text-right">
+                      <span className="font-sans font-bold text-accent-primary">₹{Number(item.price).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                    </td>
+                    <td className="p-6 text-center">
+                      <button
+                        disabled={isToggling === item.id}
+                        onClick={() => toggleAvailability(item.id, item.is_available)}
+                        className={`px-3 py-1 rounded-full text-[9px] uppercase tracking-widest font-bold border transition-all ${
+                          item.is_available 
+                            ? 'bg-accent-primary/10 text-accent-primary border-accent-primary/20' 
+                            : 'bg-accent-secondary/10 text-accent-secondary border-accent-secondary/20'
+                        }`}
+                      >
+                        {isToggling === item.id ? (
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                        ) : (
+                          item.is_available ? 'Available' : 'Unavailable'
+                        )}
+                      </button>
+                    </td>
+                    <td className="p-6 text-right">
+                      <div className="flex justify-end gap-3">
+                        <button 
+                          onClick={() => handleEdit('item', item)} 
+                          className="flex items-center gap-2 px-4 py-2 hover:bg-accent-primary/10 rounded-sm text-accent-primary transition-colors border border-accent-primary/20"
+                        >
+                          <Edit2 size={14} />
+                          <span className="text-[10px] uppercase tracking-widest font-bold">Edit</span>
+                        </button>
+                        <button 
+                          onClick={() => handleDelete('item', item.id)} 
+                          className="p-2 hover:bg-accent-secondary/10 rounded-full text-accent-secondary transition-colors"
+                          title="Delete"
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
-      ) : (
+      ) : activeTab === 'categories' ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
-          {categories.map((cat) => (
-            <div key={cat.id} className="luxury-card p-8 flex flex-col items-center text-center space-y-6">
-              <div className="w-16 h-16 bg-accent-primary/10 rounded-full flex items-center justify-center text-accent-primary">
-                <FolderOpen size={24} />
+          {categories.length > 0 ? (
+            categories.map((cat) => (
+              <div key={cat.id} className="luxury-card p-8 flex flex-col items-center text-center space-y-6">
+                <div className="w-16 h-16 bg-accent-primary/10 rounded-full flex items-center justify-center text-accent-primary">
+                  <FolderOpen size={24} />
+                </div>
+                <div>
+                  <h3 className="font-playfair text-2xl italic mb-1">{cat.name}</h3>
+                  <span className="text-[10px] uppercase tracking-widest text-foreground/40 font-bold">Priority: {cat.sort_order}</span>
+                </div>
+                <div className="flex gap-4 pt-4 border-t border-accent-primary/10 w-full justify-center">
+                  <button onClick={() => handleEdit('category', cat)} className="text-accent-primary/60 hover:text-accent-primary transition-colors text-xs font-bold uppercase tracking-widest">Edit</button>
+                  <button onClick={() => handleDelete('category', cat.id)} className="text-accent-secondary/60 hover:text-accent-secondary transition-colors text-xs font-bold uppercase tracking-widest">Delete</button>
+                </div>
               </div>
-              <div>
-                <h3 className="font-playfair text-2xl italic mb-1">{cat.name}</h3>
-                <span className="text-[10px] uppercase tracking-widest text-foreground/40 font-bold">Order: {cat.sort_order}</span>
-              </div>
-              <div className="flex gap-4 pt-4 border-t border-accent-primary/10 w-full justify-center">
-                <button onClick={() => handleEdit('category', cat)} className="text-accent-primary/60 hover:text-accent-primary transition-colors text-xs font-bold uppercase tracking-widest">Edit</button>
-                <button onClick={() => handleDelete('category', cat.id)} className="text-accent-secondary/60 hover:text-accent-secondary transition-colors text-xs font-bold uppercase tracking-widest">Delete</button>
-              </div>
+            ))
+          ) : (
+            <div className="col-span-full py-20 text-center space-y-4">
+              <p className="font-cormorant text-xl text-foreground/40 italic">No categories found in the collection.</p>
+              <button onClick={() => fetchData()} className="text-accent-primary text-[10px] uppercase tracking-widest font-bold">Refresh Collection</button>
             </div>
-          ))}
+          )}
         </div>
-      )}
+      ) : null}
 
       {/* Form Modal */}
       <AnimatePresence>
@@ -193,7 +312,7 @@ export default function CollectionManager() {
                     
                     {editingItem.type === 'item' ? (
                       <div className="space-y-2">
-                        <label className="text-[10px] uppercase tracking-widest text-foreground/40 font-bold ml-1">Price ($)</label>
+                        <label className="text-[10px] uppercase tracking-widest text-foreground/40 font-bold ml-1">Price (₹)</label>
                         <input 
                           type="number" step="0.01"
                           value={formData.price || 0} 

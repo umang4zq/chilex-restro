@@ -4,13 +4,13 @@ import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   Plus, 
-  Loader2, 
   ExternalLink,
   Table as TableIcon,
   X,
   Smartphone
 } from 'lucide-react';
-import { supabase, Table } from '@/lib/supabase';
+import { Table } from '@/lib/supabase';
+import { TableSkeleton } from '@/components/SkeletonLoader';
 import Image from 'next/image';
 
 export default function TableOrchestration() {
@@ -25,9 +25,17 @@ export default function TableOrchestration() {
 
   async function fetchTables() {
     setLoading(true);
-    const { data } = await supabase.from('tables').select('*').order('table_number');
-    if (data) setTables(data);
-    setLoading(false);
+    try {
+      const response = await fetch('/api/tables');
+      const data = await response.json();
+      if (Array.isArray(data)) {
+        setTables(data);
+      }
+    } catch (error) {
+      console.error('Error fetching tables:', error);
+    } finally {
+      setLoading(false);
+    }
   }
 
   const handleAddTable = async (e: React.FormEvent) => {
@@ -35,23 +43,42 @@ export default function TableOrchestration() {
     if (!newTableNum) return;
 
     const qrUrl = `${window.location.origin}/menu?table=${newTableNum}`;
-    const { error } = await supabase.from('tables').insert({ 
-      table_number: newTableNum,
-      qr_code: qrUrl,
-      status: 'available'
-    });
+    try {
+      const response = await fetch('/api/tables/save', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ 
+          table_number: newTableNum,
+          qr_code: qrUrl,
+          status: 'available'
+        })
+      });
 
-    if (!error) {
-      setIsAddOpen(false);
-      setNewTableNum('');
-      fetchTables();
+      if (response.ok) {
+        setIsAddOpen(false);
+        setNewTableNum('');
+        fetchTables();
+      }
+    } catch (error) {
+      console.error('Error adding table:', error);
     }
   };
 
   const handleDeleteTable = async (id: string) => {
     if (!confirm('Relinquish this table from the floor plan?')) return;
-    await supabase.from('tables').delete().eq('id', id);
-    fetchTables();
+    try {
+      const response = await fetch('/api/tables/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id })
+      });
+
+      if (response.ok) {
+        fetchTables();
+      }
+    } catch (error) {
+      console.error('Error deleting table:', error);
+    }
   };
 
   const getQRCodeImage = (url: string) => {
@@ -75,9 +102,7 @@ export default function TableOrchestration() {
       </header>
 
       {loading ? (
-        <div className="h-[40vh] flex items-center justify-center">
-          <Loader2 className="w-10 h-10 text-accent-primary animate-spin" />
-        </div>
+        <TableSkeleton />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-8">
           {tables.map((table) => (

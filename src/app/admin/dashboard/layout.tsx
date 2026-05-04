@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
+import { ThemeToggle } from '@/components/ThemeToggle';
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
@@ -45,7 +46,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
   if (!isAuthenticated) {
     return (
-      <div className="min-h-screen bg-[#0D0D0D] flex items-center justify-center p-6 font-sans">
+      <div className="min-h-screen bg-background flex items-center justify-center p-6 font-sans">
         <motion.div 
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
@@ -90,10 +91,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   }
 
   const navItems = [
-    { label: 'Executive Overview', path: '/admin', icon: LayoutDashboard },
-    { label: 'Order Archives', path: '/admin/orders', icon: ClipboardList },
-    { label: 'Collection Manager', path: '/admin/menu', icon: UtensilsCrossed },
-    { label: 'Table Orchestration', path: '/admin/tables', icon: TableIcon },
+    { label: 'Executive Overview', path: '/admin/dashboard', icon: LayoutDashboard },
+    { label: 'Order Archives', path: '/admin/dashboard/orders', icon: ClipboardList },
+    { label: 'Collection Manager', path: '/admin/dashboard/menu', icon: UtensilsCrossed },
+    { label: 'Table Orchestration', path: '/admin/dashboard/tables', icon: TableIcon },
   ];
 
   return (
@@ -114,12 +115,15 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
               CHILEX
             </motion.h1>
           )}
-          <button 
-            onClick={() => setIsSidebarOpen(!isSidebarOpen)}
-            className="p-2 text-accent-primary/60 hover:text-accent-primary transition-colors"
-          >
-            {isSidebarOpen ? <X size={20} /> : <MenuIcon size={20} />}
-          </button>
+          <div className="flex items-center gap-4">
+            {isSidebarOpen && <ThemeToggle />}
+            <button 
+              onClick={() => setIsSidebarOpen(!isSidebarOpen)}
+              className="p-2 text-accent-primary/60 hover:text-accent-primary transition-colors"
+            >
+              {isSidebarOpen ? <X size={20} /> : <MenuIcon size={20} />}
+            </button>
+          </div>
         </div>
 
         <nav className="flex-1 px-4 py-8 space-y-4">

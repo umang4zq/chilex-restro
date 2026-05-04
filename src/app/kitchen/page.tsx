@@ -2,14 +2,17 @@
 
 import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Clock, ChefHat, CheckCircle2, Utensils, Loader2, Search } from 'lucide-react';
+import { Clock, ChefHat, CheckCircle2, Utensils, Search } from 'lucide-react';
 import { supabase, Order, OrderStatus } from '@/lib/supabase';
+import { ThemeToggle } from '@/components/ThemeToggle';
+import { KitchenSkeleton } from '@/components/SkeletonLoader';
 
 type ExtendedOrder = Order & {
   tables: { table_number: number } | null;
   order_items: {
     id: string;
     quantity: number;
+    special_instructions: string | null;
     menu_items: { name: string } | null;
   }[];
 };
@@ -39,22 +42,20 @@ export default function KitchenDashboard() {
   }, []);
 
   async function fetchOrders() {
-    const { data } = await supabase
-      .from('orders')
-      .select(`
-        *,
-        tables (table_number),
-        order_items (
-          id,
-          quantity,
-          menu_items (name)
-        )
-      `)
-      .neq('status', 'paid')
-      .order('created_at', { ascending: true });
-
-    if (data) setOrders(data as ExtendedOrder[]);
-    setLoading(false);
+    try {
+      const response = await fetch('/api/orders');
+      const data = await response.json();
+      
+      if (Array.isArray(data)) {
+        setOrders(data as ExtendedOrder[]);
+      } else {
+        console.error('Kitchen: Unexpected data format:', data);
+      }
+    } catch (error) {
+      console.error('Kitchen: Fetch error:', error);
+    } finally {
+      setLoading(false);
+    }
   }
 
   const handleUpdateStatus = async (orderId: string, currentStatus: OrderStatus) => {
@@ -81,8 +82,14 @@ export default function KitchenDashboard() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background text-foreground">
-        <Loader2 className="w-10 h-10 text-accent-primary animate-spin" />
+      <div className="min-h-screen bg-background text-foreground p-8 md:p-12 font-sans">
+        <header className="flex flex-col md:flex-row md:items-end justify-between mb-16 gap-8">
+          <div className="space-y-2">
+            <span className="text-[10px] text-accent-primary uppercase tracking-[0.4em] font-bold">Culinary Excellence</span>
+            <h1 className="text-5xl font-playfair tracking-tight">Kitchen Atelier</h1>
+          </div>
+        </header>
+        <KitchenSkeleton />
       </div>
     );
   }
@@ -97,6 +104,8 @@ export default function KitchenDashboard() {
         </div>
         
         <div className="flex items-center gap-6">
+          <ThemeToggle />
+          <div className="h-10 w-[1px] bg-accent-primary/10" />
           <div className="relative">
             <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-accent-primary/40" />
             <input 
@@ -155,14 +164,21 @@ export default function KitchenDashboard() {
               {/* Items List */}
               <div className="space-y-4 mb-10 min-h-[120px]">
                 {order.order_items.map((item) => (
-                  <div key={item.id} className="flex justify-between items-baseline gap-4">
-                    <div className="flex items-center gap-3">
-                      <span className="text-xs font-sans font-bold text-accent-primary bg-accent-primary/10 w-6 h-6 rounded flex items-center justify-center">
-                        {item.quantity}
-                      </span>
-                      <span className="font-cormorant text-xl text-foreground/80 italic">{item.menu_items?.name}</span>
+                  <div key={item.id} className="space-y-1">
+                    <div className="flex justify-between items-baseline gap-4">
+                      <div className="flex items-center gap-3">
+                        <span className="text-xs font-sans font-bold text-accent-primary bg-accent-primary/10 w-6 h-6 rounded flex items-center justify-center">
+                          {item.quantity}
+                        </span>
+                        <span className="font-cormorant text-xl text-foreground/80 italic">{item.menu_items?.name}</span>
+                      </div>
+                      <div className="h-[1px] flex-1 border-b border-dotted border-accent-primary/10" />
                     </div>
-                    <div className="h-[1px] flex-1 border-b border-dotted border-accent-primary/10" />
+                    {item.special_instructions && (
+                      <p className="text-[10px] text-accent-secondary uppercase tracking-widest font-bold ml-9 italic">
+                        * {item.special_instructions}
+                      </p>
+                    )}
                   </div>
                 ))}
               </div>
@@ -170,7 +186,7 @@ export default function KitchenDashboard() {
               <div className="flex items-center justify-between pt-6 border-t border-accent-primary/10">
                 <div className="space-y-1">
                   <span className="block text-[10px] text-foreground/30 uppercase tracking-[0.2em] font-bold">Total Val.</span>
-                  <span className="text-lg font-sans font-bold text-accent-primary">${Number(order.total_amount).toFixed(2)}</span>
+                  <span className="text-lg font-sans font-bold text-accent-primary">₹{Number(order.total_amount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                 </div>
 
                 <button

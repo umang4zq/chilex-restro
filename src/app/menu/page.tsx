@@ -4,8 +4,11 @@ import { useEffect, useState, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Plus, Minus, X, ArrowRight, Loader2, ChevronLeft } from 'lucide-react';
-import { supabase, MenuCategory, MenuItem } from '@/lib/supabase';
+import { MenuCategory, MenuItem, supabase } from '@/lib/supabase';
 import { useCart } from '@/components/CartProvider';
+import { ThemeToggle } from '@/components/ThemeToggle';
+import { MenuSkeleton } from '@/components/SkeletonLoader';
+import { User } from '@supabase/supabase-js';
 import Image from 'next/image';
 import Script from 'next/script';
 
@@ -17,30 +20,96 @@ function MenuContent() {
   const [categories, setCategories] = useState<MenuCategory[]>([]);
   const [items, setItems] = useState<MenuItem[]>([]);
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
+  const [recommendations, setRecommendations] = useState<MenuItem[]>([]);
+  const [loadingRecs, setLoadingRecs] = useState(false);
   const [loading, setLoading] = useState(true);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isPlacingOrder, setIsPlacingOrder] = useState(false);
+  const [user, setUser] = useState<User | null>(null);
 
   const { cart, addToCart, updateQuantity, totalPrice, totalItems, clearCart } = useCart();
 
   useEffect(() => {
+    async function getUser() {
+      const { data: { user } } = await supabase.auth.getUser();
+      setUser(user);
+    }
+    getUser();
+  }, []);
+
+  useEffect(() => {
     async function fetchData() {
-      const { data: cats } = await supabase.from('menu_categories').select('*').order('sort_order');
-      const { data: menuItems } = await supabase.from('menu_items').select('*').eq('is_available', true);
-      
-      if (cats) {
-        setCategories(cats);
-        if (cats.length > 0) setActiveCategory(cats[0].id);
+      console.log('Menu: Initiating data fetch from /api/menu');
+      try {
+        const response = await fetch('/api/menu', { cache: 'no-store' });
+        const data = await response.json();
+        
+        console.log('Menu: Data received:', {
+          categoryCount: data.categories?.length,
+          itemCount: data.items?.length
+        });
+
+        if (data.categories) {
+          setCategories(data.categories);
+          if (data.categories.length > 0) {
+            console.log('Menu: Setting active category to:', data.categories[0].id);
+            setActiveCategory(data.categories[0].id);
+          }
+        }
+        if (data.items) {
+          setItems(data.items);
+        }
+      } catch (error) {
+        console.error('Menu: Fetch error:', error);
+      } finally {
+        setLoading(false);
       }
-      if (menuItems) setItems(menuItems);
-      setLoading(false);
     }
     fetchData();
   }, []);
 
+  useEffect(() => {
+    async function fetchRecommendations() {
+      if (!activeCategory || items.length === 0) return;
+      
+      const firstItem = items.find(i => i.category_id === activeCategory);
+      if (!firstItem) return;
+
+      setLoadingRecs(true);
+      try {
+        const cat = categories.find(c => c.id === activeCategory);
+        const response = await fetch('/api/recommendations', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            itemId: firstItem.id,
+            itemName: firstItem.name,
+            category: cat?.name || ''
+          })
+        });
+        const data = await response.json();
+        if (data.recommendations) {
+          setRecommendations(data.recommendations);
+        }
+      } catch (error) {
+        console.error('Failed to fetch recommendations:', error);
+      } finally {
+        setLoadingRecs(false);
+      }
+    }
+
+    fetchRecommendations();
+  }, [activeCategory, items, categories]);
+
   const filteredItems = activeCategory 
     ? items.filter(item => item.category_id === activeCategory)
     : items;
+
+  console.log('Menu: Filter state:', {
+    activeCategory,
+    totalItems: items.length,
+    filteredCount: filteredItems.length
+  });
 
   const handlePlaceOrder = async () => {
     setIsPlacingOrder(true);
@@ -70,126 +139,248 @@ function MenuContent() {
 
     // Since we don't have real keys, we simulate the success callback after a short delay
     setTimeout(async () => {
-      const { data: tableData } = await supabase.from('tables').select('id').eq('table_number', tableNumber).single();
-      
-      if (tableData) {
-        const { data: order } = await supabase.from('orders').insert({
-          table_id: tableData.id,
-          total_amount: totalPrice,
-          status: 'pending'
-        }).select().single();
+      try {
+        const response = await fetch('/api/orders', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            tableNumber: tableNumber ? parseInt(tableNumber) : null,
+            cart,
+            totalPrice
+          }),
+        });
 
-        if (order) {
-          const orderItemsData = cart.map(item => ({
-            order_id: order.id,
-            menu_item_id: item.id,
-            quantity: item.quantity,
-            price: item.price
-          }));
-          
-          await supabase.from('order_items').insert(orderItemsData);
-          
+        const data = await response.json();
+
+        if (data.success) {
           clearCart();
-          router.push(`/track/${order.id}`);
+          router.push(`/track/${data.orderId}`);
+        } else {
+          console.error('Order placement failed:', data.error);
+          alert(`Failed to place order: ${data.error}. Please try again.`);
         }
+      } catch (error) {
+        console.error('Error placing order:', error);
+        alert('An error occurred while placing your order.');
+      } finally {
+        setIsPlacingOrder(false);
       }
-      setIsPlacingOrder(false);
     }, 2000);
   };
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#0D0D0D]">
-        <motion.div
-          animate={{ rotate: 360 }}
-          transition={{ repeat: Infinity, duration: 2, ease: "linear" }}
-        >
-          <Loader2 className="w-10 h-10 text-accent-primary" />
-        </motion.div>
+      <div className="min-h-screen bg-background text-foreground font-sans">
+        <header className="fixed top-0 left-0 right-0 h-20 bg-background/90 backdrop-blur-xl border-b border-accent-primary/10 z-[100] flex items-center px-8">
+          <div className="text-center flex-1">
+            <h1 className="text-xl font-playfair tracking-[0.3em] uppercase">CHILEX</h1>
+            <div className="flex items-center justify-center gap-2 mt-1">
+              <span className="h-[1px] w-4 bg-accent-primary/30" />
+              <p className="text-[8px] text-accent-primary uppercase tracking-[0.3em] font-sans font-bold">
+                Curation in progress
+              </p>
+              <span className="h-[1px] w-4 bg-accent-primary/30" />
+            </div>
+          </div>
+        </header>
+        <div className="pt-44 max-w-7xl mx-auto p-12">
+          <MenuSkeleton />
+        </div>
       </div>
     );
   }
 
+  // addToCart wrapper to handle table assignment requirement
+  const handleAddToCart = (item: MenuItem) => {
+    if (!tableNumber) {
+      router.push('/reservations');
+      return;
+    }
+    addToCart(item);
+  };
+
   return (
-    <div className="min-h-screen bg-[#0D0D0D] text-foreground pb-32 font-sans selection:bg-accent-primary selection:text-black">
+    <div className="min-h-screen bg-background text-foreground pb-32 font-sans selection:bg-accent-primary selection:text-black">
       <Script src="https://checkout.razorpay.com/v1/checkout.js" />
       
-      {/* Premium Header */}
-      <header className="p-8 border-b border-accent-primary/10 sticky top-0 bg-[#0D0D0D]/90 backdrop-blur-xl z-30 flex items-center justify-between">
+      {/* Premium Header - Fixed at Top */}
+      <header className="fixed top-0 left-0 right-0 h-20 bg-background/90 backdrop-blur-xl border-b border-accent-primary/10 z-[100] flex items-center px-8">
         <button onClick={() => router.push('/')} className="p-2 -ml-2 text-accent-primary/60 hover:text-accent-primary transition-colors">
           <ChevronLeft className="w-6 h-6" />
         </button>
-        <div className="text-center flex-1 pr-10">
-          <h1 className="text-3xl font-playfair tracking-widest uppercase">CHILEX</h1>
+        <div className="text-center flex-1">
+          <h1 className="text-xl font-playfair tracking-[0.3em] uppercase">CHILEX</h1>
           <div className="flex items-center justify-center gap-2 mt-1">
             <span className="h-[1px] w-4 bg-accent-primary/30" />
-            <p className="text-[10px] text-accent-primary uppercase tracking-[0.3em] font-sans font-bold">Table {tableNumber}</p>
+            <p className="text-[8px] text-accent-primary uppercase tracking-[0.3em] font-sans font-bold">
+              {tableNumber ? `Atelier ${tableNumber}` : 'The Collection'}
+            </p>
             <span className="h-[1px] w-4 bg-accent-primary/30" />
           </div>
         </div>
+        <ThemeToggle />
       </header>
 
-      {/* Refined Category Selector */}
-      <div className="sticky top-[105px] bg-[#0D0D0D]/90 backdrop-blur-xl z-20 py-6 overflow-x-auto no-scrollbar border-b border-accent-primary/5">
-        <div className="flex gap-8 px-8 min-w-max items-center">
-          {categories.map((cat) => (
-            <button
-              key={cat.id}
-              onClick={() => setActiveCategory(cat.id)}
-              className={`relative py-1 text-sm tracking-[0.15em] uppercase transition-all duration-500 font-sans ${
-                activeCategory === cat.id
-                  ? 'text-accent-primary font-bold'
-                  : 'text-foreground/40 hover:text-foreground/70'
-              }`}
-            >
-              {cat.name}
-              {activeCategory === cat.id && (
-                <motion.div
-                  layoutId="activeCategory"
-                  className="absolute -bottom-2 left-0 right-0 h-[2px] bg-accent-primary shadow-[0_0_10px_rgba(212,160,23,0.5)]"
-                />
-              )}
-            </button>
-          ))}
+      {/* Welcome Banner for Authenticated Users */}
+      <AnimatePresence>
+        {user && (
+          <motion.div
+            initial={{ opacity: 0, y: -20 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="fixed top-20 left-0 right-0 z-[80] bg-accent-primary/5 border-b border-accent-primary/10 py-2 text-center"
+          >
+            <p className="text-[10px] uppercase tracking-[0.2em] font-bold text-accent-primary">
+              Welcome back, <span className="text-foreground italic">{user.user_metadata?.full_name || user.email}</span>. Your table is ready.
+            </p>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Spacing for Fixed Header + Category Selector */}
+      <div className={user ? "pt-52" : "pt-44"}>
+        {/* Refined Category Selector - Fixed below main header */}
+        <div className="fixed top-20 left-0 right-0 bg-background/90 backdrop-blur-xl z-[90] py-6 overflow-x-auto no-scrollbar border-b border-accent-primary/5">
+          <div className="flex gap-10 px-8 min-w-max items-center justify-center">
+            {categories.map((cat) => (
+              <button
+                key={cat.id}
+                onClick={() => setActiveCategory(cat.id)}
+                className={`relative py-1 text-[10px] tracking-[0.2em] uppercase transition-all duration-500 font-sans font-bold ${
+                  activeCategory === cat.id
+                    ? 'text-accent-primary'
+                    : 'text-foreground/30 hover:text-foreground/60'
+                }`}
+              >
+                {cat.name}
+                {activeCategory === cat.id && (
+                  <motion.div
+                    layoutId="activeCategory"
+                    className="absolute -bottom-2 left-0 right-0 h-[1px] bg-accent-primary shadow-[0_0_10px_rgba(212,160,23,0.5)]"
+                  />
+                )}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
       {/* Elegant Menu Grid with Generous Whitespace */}
-      <div className="p-8 grid grid-cols-2 gap-x-8 gap-y-12">
-        {filteredItems.map((item, idx) => (
-          <motion.div
-            key={item.id}
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: idx * 0.05, duration: 0.8 }}
-            className="flex flex-col group"
-          >
-            <div className="relative aspect-[4/5] mb-4 overflow-hidden rounded-sm bg-[#1A1410]">
-              <Image 
-                src={item.image_url} 
-                alt={item.name}
-                fill
-                sizes="(max-width: 768px) 50vw, 33vw"
-                className="object-cover transition-transform duration-1000 group-hover:scale-105"
-              />
-              <div className="absolute inset-0 ring-1 ring-inset ring-accent-primary/10" />
-              <button 
-                onClick={() => addToCart(item)}
-                className="absolute bottom-4 right-4 w-12 h-12 bg-accent-primary text-black rounded-full flex items-center justify-center shadow-2xl transform transition-all duration-300 hover:scale-110 active:scale-95 z-10"
+      <div className="max-w-7xl mx-auto p-12 mt-4">
+        {filteredItems.length > 0 ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-x-12 gap-y-16">
+            {filteredItems.map((item, idx) => (
+              <motion.div
+                key={item.id}
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: idx * 0.05, duration: 0.8 }}
+                className="flex gap-6 group"
               >
-                <Plus className="w-6 h-6" />
-              </button>
+                <div className="relative w-40 h-40 flex-shrink-0 overflow-hidden rounded-sm bg-secondary">
+                  <Image 
+                    src={item.image_url} 
+                    alt={item.name}
+                    fill
+                    sizes="160px"
+                    className="object-cover transition-transform duration-1000 group-hover:scale-105"
+                  />
+                  <div className="absolute inset-0 ring-1 ring-inset ring-accent-primary/10" />
+                </div>
+                
+                <div className="flex flex-col justify-between py-1 flex-1">
+                  <div className="space-y-2">
+                    <div className="flex justify-between items-start gap-4">
+                      <h3 className="font-playfair text-xl leading-tight text-foreground/90 group-hover:text-accent-primary transition-colors">
+                        {item.name}
+                      </h3>
+                      <span className="text-accent-primary font-sans font-bold text-base tracking-tighter">
+                        ₹{Number(item.price).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-foreground/40 font-sans uppercase tracking-widest leading-relaxed line-clamp-3">
+                      {item.description}
+                    </p>
+                  </div>
+                  
+                  <div className="pt-4">
+                    <button 
+                      onClick={() => handleAddToCart(item)}
+                      className="flex items-center gap-2 text-accent-primary text-[10px] uppercase tracking-[0.2em] font-bold hover:text-white transition-colors group/btn"
+                    >
+                      <div className="w-8 h-8 rounded-full border border-accent-primary/20 flex items-center justify-center group-hover/btn:bg-accent-primary group-hover/btn:text-black transition-all">
+                        <Plus className="w-4 h-4" />
+                      </div>
+                      Add to Selection
+                    </button>
+                  </div>
+                </div>
+              </motion.div>
+            ))}
+          </div>
+        ) : (
+          <div className="h-[40vh] flex flex-col items-center justify-center text-center space-y-4">
+            <div className="w-12 h-[1px] bg-accent-primary/30" />
+            <p className="font-cormorant text-xl text-foreground/40 italic">
+              &quot;Our culinary team is currently perfecting this selection.&quot;
+            </p>
+            <div className="w-12 h-[1px] bg-accent-primary/30" />
+          </div>
+        )}
+
+        {/* AI Recommendations Section */}
+        <div className="mt-32 pb-40">
+          <div className="flex flex-col items-center mb-12 space-y-4">
+            <span className="text-accent-primary uppercase tracking-[0.4em] text-[10px] font-bold">Curated Pairings</span>
+            <h2 className="text-4xl font-playfair italic">Guests Also Enjoyed</h2>
+            <div className="w-12 h-[1px] bg-accent-primary/30" />
+          </div>
+
+          {loadingRecs ? (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+              {[...Array(3)].map((_, i) => (
+                <div key={i} className="luxury-card p-6 h-64 animate-pulse space-y-4">
+                  <div className="w-full h-32 bg-accent-primary/5 rounded-sm" />
+                  <div className="h-4 w-3/4 bg-accent-primary/10 rounded" />
+                  <div className="h-4 w-1/2 bg-accent-primary/10 rounded" />
+                </div>
+              ))}
             </div>
-            <div className="space-y-2">
-              <h3 className="font-playfair text-xl leading-tight text-foreground/90 group-hover:text-accent-primary transition-colors">{item.name}</h3>
-              <p className="text-[11px] text-foreground/40 font-sans uppercase tracking-widest leading-relaxed line-clamp-2">{item.description}</p>
-              <div className="pt-2 flex items-center gap-3">
-                <span className="text-accent-primary font-sans font-bold text-base tracking-tighter">${Number(item.price).toFixed(2)}</span>
-                <span className="h-[1px] flex-1 bg-accent-primary/10" />
-              </div>
+          ) : recommendations.length > 0 ? (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+              {recommendations.map((item) => (
+                <motion.div
+                  initial={{ opacity: 0, y: 20 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true }}
+                  key={item.id}
+                  className="luxury-card p-6 group hover:border-accent-primary/40 transition-all duration-500"
+                >
+                  <div className="relative h-40 mb-6 rounded-sm overflow-hidden border border-accent-primary/5">
+                    <Image src={item.image_url} alt={item.name} fill className="object-cover group-hover:scale-110 transition-transform duration-700" />
+                  </div>
+                  <div className="space-y-3">
+                    <h4 className="font-playfair text-xl italic">{item.name}</h4>
+                    <div className="flex justify-between items-center">
+                      <span className="text-accent-primary font-sans font-bold text-sm">₹{item.price.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                      <button 
+                        onClick={() => handleAddToCart(item)}
+                        className="text-[9px] uppercase tracking-widest font-bold border-b border-accent-primary/20 hover:border-accent-primary transition-all pb-1 text-foreground/60 hover:text-accent-primary"
+                      >
+                        Add to Order
+                      </button>
+                    </div>
+                  </div>
+                </motion.div>
+              ))}
             </div>
-          </motion.div>
-        ))}
+          ) : (
+            <p className="text-center font-cormorant text-xl text-foreground/30 italic">
+              Explore our selection to see tailored recommendations.
+            </p>
+          )}
+        </div>
       </div>
 
       {/* Premium Sticky Cart Bar */}
@@ -203,7 +394,7 @@ function MenuContent() {
           >
             <button
               onClick={() => setIsCartOpen(true)}
-              className="w-full bg-[#1A1410] border border-accent-primary/20 text-foreground p-5 rounded-2xl flex items-center justify-between shadow-[0_20px_50px_rgba(0,0,0,0.5)] backdrop-blur-md group overflow-hidden"
+              className="w-full bg-secondary border border-accent-primary/20 text-foreground p-5 rounded-2xl flex items-center justify-between shadow-[0_20px_50px_rgba(0,0,0,0.5)] backdrop-blur-md group overflow-hidden"
             >
               <div className="absolute inset-0 bg-accent-primary/5 translate-y-full group-hover:translate-y-0 transition-transform duration-500" />
               <div className="relative flex items-center gap-4">
@@ -216,7 +407,7 @@ function MenuContent() {
                 </div>
               </div>
               <div className="relative flex items-center gap-3">
-                <span className="font-sans font-bold text-lg">${totalPrice.toFixed(2)}</span>
+                <span className="font-sans font-bold text-lg">₹{totalPrice.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                 <div className="w-8 h-8 rounded-full bg-accent-primary/10 flex items-center justify-center group-hover:bg-accent-primary group-hover:text-black transition-colors">
                   <ArrowRight className="w-4 h-4" />
                 </div>
@@ -242,7 +433,7 @@ function MenuContent() {
               animate={{ y: 0 }}
               exit={{ y: '100%' }}
               transition={{ type: 'spring', damping: 30, stiffness: 200 }}
-              className="fixed bottom-0 left-0 right-0 bg-[#0D0D0D] rounded-t-[3rem] z-50 p-10 max-h-[90vh] flex flex-col border-t border-accent-primary/20 shadow-[0_-20px_60px_rgba(0,0,0,0.8)]"
+              className="fixed bottom-0 left-0 right-0 bg-background rounded-t-[3rem] z-50 p-10 max-h-[90vh] flex flex-col border-t border-accent-primary/20 shadow-[0_-20px_60px_rgba(0,0,0,0.8)]"
             >
               <div className="w-12 h-1 bg-accent-primary/20 rounded-full mx-auto mb-8" />
               
@@ -264,7 +455,7 @@ function MenuContent() {
                     </div>
                     <div className="flex-1">
                       <h4 className="font-playfair text-xl mb-1">{item.name}</h4>
-                      <p className="text-accent-primary font-sans text-sm font-bold tracking-tight">${item.price}</p>
+                      <p className="text-accent-primary font-sans text-sm font-bold tracking-tight">₹{item.price.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
                       
                       <div className="flex items-center gap-6 mt-4">
                         <div className="flex items-center bg-accent-primary/5 rounded-full border border-accent-primary/10 p-1">
@@ -292,7 +483,7 @@ function MenuContent() {
                 <div className="flex justify-between items-end">
                   <div>
                     <span className="block text-[10px] text-accent-primary uppercase tracking-[0.3em] font-bold mb-1">Grand Total</span>
-                    <span className="text-4xl font-sans font-bold tracking-tighter text-foreground">${totalPrice.toFixed(2)}</span>
+                    <span className="text-4xl font-sans font-bold tracking-tighter text-foreground">₹{totalPrice.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                   </div>
                   <div className="text-right">
                     <span className="block text-[10px] text-foreground/40 uppercase tracking-[0.2em] font-bold">Inclusive of</span>
@@ -331,7 +522,7 @@ function MenuContent() {
 export default function MenuPage() {
   return (
     <Suspense fallback={
-      <div className="min-h-screen flex items-center justify-center bg-[#0D0D0D]">
+      <div className="min-h-screen flex items-center justify-center bg-background">
         <Loader2 className="w-10 h-10 text-accent-primary animate-spin" />
       </div>
     }>

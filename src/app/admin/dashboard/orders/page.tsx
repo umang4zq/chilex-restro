@@ -1,17 +1,17 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   Download, 
   Filter, 
   Search, 
   ChevronDown, 
-  Loader2,
   Calendar,
   FileText
 } from 'lucide-react';
-import { supabase, OrderStatus } from '@/lib/supabase';
+import { OrderStatus } from '@/lib/supabase';
+import { TableRowsSkeleton } from '@/components/SkeletonLoader';
 
 type ExtendedOrder = {
   id: string;
@@ -27,31 +27,24 @@ export default function OrderArchives() {
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [search, setSearch] = useState('');
 
-  useEffect(() => {
-    fetchOrders();
+  const fetchOrders = useCallback(async () => {
+    setLoading(true);
+    try {
+      const response = await fetch(`/api/admin/orders?status=${statusFilter}`);
+      const data = await response.json();
+      if (Array.isArray(data)) {
+        setOrders(data as ExtendedOrder[]);
+      }
+    } catch (error) {
+      console.error('Error fetching orders:', error);
+    } finally {
+      setLoading(false);
+    }
   }, [statusFilter]);
 
-  async function fetchOrders() {
-    setLoading(true);
-    let query = supabase
-      .from('orders')
-      .select(`
-        id,
-        status,
-        total_amount,
-        created_at,
-        tables (table_number)
-      `)
-      .order('created_at', { ascending: false });
-
-    if (statusFilter !== 'all') {
-      query = query.eq('status', statusFilter);
-    }
-
-    const { data } = await query;
-    if (data) setOrders(data as ExtendedOrder[]);
-    setLoading(false);
-  }
+  useEffect(() => {
+    fetchOrders();
+  }, [fetchOrders]);
 
   const exportToCSV = () => {
     const headers = ['Order ID', 'Table', 'Status', 'Amount', 'Date'];
@@ -153,11 +146,7 @@ export default function OrderArchives() {
           <tbody className="divide-y divide-accent-primary/5">
             <AnimatePresence mode="popLayout">
               {loading ? (
-                <tr>
-                  <td colSpan={5} className="px-8 py-24 text-center">
-                    <Loader2 className="w-8 h-8 text-accent-primary animate-spin mx-auto" />
-                  </td>
-                </tr>
+                <TableRowsSkeleton rows={8} cols={5} />
               ) : filteredOrders.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="px-8 py-24 text-center font-cormorant italic text-lg text-foreground/40">
@@ -190,7 +179,7 @@ export default function OrderArchives() {
                       </span>
                     </td>
                     <td className="px-8 py-6 font-sans font-bold text-sm tracking-tight text-accent-primary">
-                      ${Number(order.total_amount).toFixed(2)}
+                      ₹{Number(order.total_amount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </td>
                     <td className="px-8 py-6 text-right">
                       <div className="flex flex-col items-end gap-1">

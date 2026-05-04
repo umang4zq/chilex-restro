@@ -2,10 +2,13 @@
 
 import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Loader2, Search, ArrowLeft, Eye, EyeOff } from 'lucide-react';
-import { supabase, MenuItem, MenuCategory } from '@/lib/supabase';
+import { Search, ArrowLeft, Eye, EyeOff } from 'lucide-react';
+import { MenuItem, MenuCategory } from '@/lib/supabase';
+import { MenuSkeleton } from '@/components/SkeletonLoader';
 import Image from 'next/image';
 import Link from 'next/link';
+import { ThemeToggle } from '@/components/ThemeToggle';
+
 
 export default function MenuManagement() {
   const [items, setItems] = useState<MenuItem[]>([]);
@@ -18,29 +21,45 @@ export default function MenuManagement() {
   }, []);
 
   async function fetchData() {
-    const { data: catData } = await supabase.from('menu_categories').select('*').order('sort_order');
-    const { data: itemData } = await supabase.from('menu_items').select('*').order('name');
-    
-    if (catData) setCategories(catData);
-    if (itemData) setItems(itemData);
-    setLoading(false);
+    setLoading(true);
+    try {
+      const response = await fetch('/api/menu');
+      const data = await response.json();
+      if (data.categories) setCategories(data.categories);
+      if (data.items) setItems(data.items);
+    } catch (error) {
+      console.error('Error fetching menu data:', error);
+    } finally {
+      setLoading(false);
+    }
   }
 
   const toggleAvailability = async (itemId: string, currentStatus: boolean) => {
-    const { error } = await supabase
-      .from('menu_items')
-      .update({ is_available: !currentStatus })
-      .eq('id', itemId);
+    try {
+      const response = await fetch('/api/menu/toggle', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: itemId, is_available: !currentStatus })
+      });
 
-    if (!error) {
-      setItems(prev => prev.map(item => item.id === itemId ? { ...item, is_available: !currentStatus } : item));
+      if (response.ok) {
+        setItems(prev => prev.map(item => item.id === itemId ? { ...item, is_available: !currentStatus } : item));
+      }
+    } catch (error) {
+      console.error('Error toggling availability:', error);
     }
   };
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background text-foreground">
-        <Loader2 className="w-10 h-10 text-accent-primary animate-spin" />
+      <div className="min-h-screen bg-background text-foreground p-8 md:p-12 font-sans">
+        <header className="flex flex-col md:flex-row md:items-end justify-between mb-16 gap-8">
+          <div className="space-y-2">
+            <span className="text-[10px] text-accent-primary uppercase tracking-[0.4em] font-bold">Inventory & Curation</span>
+            <h1 className="text-5xl font-playfair tracking-tight">Menu Curation</h1>
+          </div>
+        </header>
+        <MenuSkeleton />
       </div>
     );
   }
@@ -57,15 +76,18 @@ export default function MenuManagement() {
           <h1 className="text-5xl font-playfair tracking-tight">Menu Curation</h1>
         </div>
         
-        <div className="relative">
-          <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-accent-primary/40" />
-          <input 
-            type="text" 
-            placeholder="Search our collection..." 
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="bg-secondary/50 border border-accent-primary/10 rounded-full py-3 pl-12 pr-6 text-sm focus:outline-none focus:border-accent-primary/40 transition-colors w-72 font-sans italic"
-          />
+        <div className="flex items-center gap-6">
+          <ThemeToggle />
+          <div className="relative">
+            <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-accent-primary/40" />
+            <input 
+              type="text" 
+              placeholder="Search our collection..." 
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="bg-secondary/50 border border-accent-primary/10 rounded-full py-3 pl-12 pr-6 text-sm focus:outline-none focus:border-accent-primary/40 transition-colors w-72 font-sans italic"
+            />
+          </div>
         </div>
       </header>
 
@@ -101,7 +123,7 @@ export default function MenuManagement() {
                       <div className="flex-1 min-w-0">
                         <h3 className="font-playfair text-xl mb-1 truncate">{item.name}</h3>
                         <p className="text-[11px] text-foreground/40 font-sans uppercase tracking-widest mb-4 font-bold">
-                          ${Number(item.price).toFixed(2)}
+                          ₹{Number(item.price).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </p>
                         
                         <button
@@ -122,7 +144,7 @@ export default function MenuManagement() {
 
                       {!item.is_available && (
                         <div className="absolute inset-0 flex items-center justify-center bg-black/5 pointer-events-none">
-                          <span className="text-[10px] uppercase tracking-[0.4em] font-bold text-accent-primary/40 rotate-12 border border-accent-primary/20 px-4 py-2 bg-[#0D0D0D]/80 backdrop-blur-sm">Sold Out</span>
+                          <span className="text-[10px] uppercase tracking-[0.4em] font-bold text-accent-primary/40 rotate-12 border border-accent-primary/20 px-4 py-2 bg-background/80 backdrop-blur-sm">Sold Out</span>
                         </div>
                       )}
                     </motion.div>
